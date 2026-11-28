@@ -46,10 +46,10 @@ app.use("/", userRoutes);
 app.use("/auth", authRoutes);
 
 app.use((err, req, res, next) => {
-   console.log("error occurred", err.message);
-   return res.status(500).json({ error: "Internal Server Error" });
+   console.dir( {error : err.errInfo}, {depth : null});
+   return res.status(500).json({ error: err });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, () => {   
    console.log(` server is up on ${PORT}`);
 });

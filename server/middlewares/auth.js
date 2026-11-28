@@ -10,7 +10,7 @@ export default async function CheckAuth(req, res, next) {
    }
 
    const session = await Session.findById(sid);
-   console.log({ session });
+   // console.log({ session });
    if (!session) {
       res.clearCookie("sid");
 

@@ -80,7 +80,7 @@ export const loginWithGoogle = async (req, res, next) => {
          return res.status(403).json({ error: "You account has been deleted" });
       }
       const allSessions = await Session.find({ userId: user.id });
-      console.log({ allSessions });
+      
       if (allSessions.length >= 3) {
          await allSessions[0].deleteOne();
       }
@@ -128,7 +128,7 @@ export const loginWithGoogle = async (req, res, next) => {
 
       //finding session
       const allSessions = await Session.find({ userId });
-      console.log({ allSessions });
+      
       if (allSessions.length >= 3) {
          await allSessions[0].deleteOne();
       }

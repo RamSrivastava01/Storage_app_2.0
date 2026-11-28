@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { rm, stat } from "node:fs/promises";
 import Directory from "../models/directoryModel.js";
 import File from "../models/fileModel.js";
+import { updateDirectorySize } from "./fileControllers.js";
 export const getDirectorById = async (req, res) => {
    const user = req.user;
    const id = String(req.params.id || user.rootDirId);
@@ -56,7 +57,7 @@ export const createDirectory = async (req, res, next) => {
             .status(404)
             .json({ message: "Parent Directory Does not exist!" });
 
-      console.log(parentDirId);
+      // console.log(parentDirId);
       await Directory.insertOne({
          name: String(dirname),
          userId: user._id,
@@ -101,9 +102,7 @@ export const deleteDirectory = async (req, res, next) => {
       const directoryData = await Directory.findOne({
          _id: id,
          userId: req.user._id,
-      })
-         .select("_id")
-         .lean();
+      }).lean();
 
       if (!directoryData) {
          return res.status(404).json({ error: "Directory not found!" });
@@ -141,6 +140,7 @@ export const deleteDirectory = async (req, res, next) => {
       await Directory.deleteMany({
          _id: { $in: [...directories.map(({ _id }) => _id), id] },
       });
+      await updateDirectorySize(directoryData.parentDirId, -directoryData.size )
    } catch (err) {
       next(err);
    }

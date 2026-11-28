@@ -6,6 +6,18 @@ import path from "path";
 import Directory from "../models/directoryModel.js";
 import File from "../models/fileModel.js";
 
+export async function updateDirectorySize(parentDirId, deltaSize){
+   let parentId = parentDirId;
+
+         //Increase the size of each parent folder
+      while(parentId){
+         const directory = await Directory.findById(parentId)
+         directory.size += deltaSize
+         await directory.save();
+         parentId = directory.parentDirId;
+      }
+}
+
 export const uploadFile = async (req, res) => {
    const parentDirId = req.params.parentDirId || req.user.rootDirId;
    const parentDirData = await Directory.findOne({
@@ -19,10 +31,11 @@ export const uploadFile = async (req, res) => {
    }
 
    const filename = req.headers.filename || "untitled";
-   const fileSize = req.headers.filesize 
+   const fileSize = +req.headers.filesize 
    
    if (fileSize > 50 * 1024 * 1024){
-      return res.status(413).json({error : "File too large ! \n 50 MB is the max limit"})
+      res.header("Connection", "Close")
+      return res.end()
    }
 
 
@@ -41,10 +54,44 @@ export const uploadFile = async (req, res) => {
    console.log("file insertion complete");
    const fileId = insertedFile._id;
    const fullFileName = `${fileId}${extension}`;
-   const writeStream = createWriteStream(`./storage/${fullFileName}`);
-   req.pipe(writeStream);
+   const filePath = `./storage/${fullFileName}`
+   const writeStream = createWriteStream(filePath);
+   // req.pipe(writeStream); req.pipe does not keep track of the data that has been uploaded
+
+
+   let totalFileSize = 0;
+   let aborted = false;
+   req.on("data", async(chunk)=>{
+      if(aborted)return;
+      totalFileSize += chunk.length
+      if(totalFileSize > fileSize){
+         
+         aborted = true
+         writeStream.close()
+         await rm(filePath)   
+         await insertedFile.deleteOne()
+         return req.destroy()
+      }
+      writeStream.write(chunk)
+   })
+ 
+
    req.on("end", async () => {
       try {
+         // parentDirData.size += fileSize
+         // await parentDirData.save();
+         // let parentId = parentDirData.parentDirId;
+         
+
+         //Increase the size of each parent folder
+         // while(parentId){
+         //    const directory = await Directory.findById(parentId)
+         //    directory.size += fileSize
+         //    await directory.save();
+         //    parentId = directory.parentDirId;
+         // }
+
+         await updateDirectorySize(parentDirId, fileSize )
          return res.status(201).json({ message: "File Uploaded", file : insertedFile });
       } catch (error) {
          // if we do next here then the error is caught by the global middleware.
@@ -128,6 +175,16 @@ export const deleteFile = async (req, res) => {
    try {
       await rm(`./storage/${id}${fileData.extension}`);
       await fileData.deleteOne();
+       let parentId = fileData.parentDirId;
+
+         //Decrease the size of each parent folder
+         // while(parentId){
+         //    const directory = await Directory.findById(parentId)
+         //    directory.size += -fileData.size;
+         //    await directory.save();
+         //    parentId = directory.parentDirId;
+         // }
+         await updateDirectorySize(parentId, -fileData.size )
 
       return res.json({ message: "File Deleted Successfully" });
    } catch (err) {
