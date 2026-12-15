@@ -10,6 +10,10 @@ const fileSchema = new Schema(
          type : Number, 
          required : true
       },
+       isUploading : {
+         type : Schema.Types.Boolean, 
+         
+      },
       extension: {
          type: String,
          required: true,

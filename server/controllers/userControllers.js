@@ -110,11 +110,15 @@ export const userRegister = async (req, res, next) => {
 };
 
 export const getUser = async (req, res) => {
+   const rootDir = await Directory.findById(req.user.rootDirId).lean()
+   
    return res.status(200).json({
       name: req.user.name,
       email: req.user.email,
       picture: req.user.picture,
       role: req.user.role,
+      maxStorageInBytes : req.user.maxStorageInBytes,
+      userStorageInBytes : rootDir.size
    });
 };
 export const getAllUser = async (req, res) => {

@@ -46,8 +46,11 @@ app.use("/", userRoutes);
 app.use("/auth", authRoutes);
 
 app.use((err, req, res, next) => {
-   console.dir( {error : err.errInfo}, {depth : null});
-   return res.status(500).json({ error: err });
+  console.error(err);
+
+  return res.status(err.status || 500).json({
+    error: err.message || "An unexpected server error occurred",
+  });
 });
 
 app.listen(PORT, () => {   

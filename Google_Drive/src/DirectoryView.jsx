@@ -6,6 +6,7 @@ import FileDetailsModal from "./components/FileDetailsModal";
 import RenameModal from "./components/RenameModal";
 import DirectoryList from "./components/DirectoryList";
 import "./DirectoryView.css";
+import { uploadInitiate } from "./apis/fileApi.js";
 
 function DirectoryView() {
    const BASE_URL = `${window.location.protocol}//${window.location.hostname}:4000`;
@@ -157,35 +158,44 @@ function DirectoryView() {
    }
 
    /**
-    * Select multiple files
+    * Select one file for upload
     */
-   function handleFileSelect(e) {
-      const selectedFiles = Array.from(e.target.files);
-      console.log(selectedFiles);
-      if (selectedFiles.length === 0) return;
+   async function handleFileSelect(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
 
-      // Build a list of "temp" items
-      const newItems = selectedFiles.map((file) => {
-         const tempId = `temp-${Date.now()}-${Math.random()}`;
-         return {
+      let newItem;
+      try {
+         const { uploadSignedUrl, fileId } = await uploadInitiate({
+            name: file.name,
+            size: file.size,
+            contentType: file.type,
+            parentDirId: dirId,
+         });
+
+         newItem = {
             file,
             name: file.name,
             size: file.size,
-            id: tempId,
+            id: `temp-${crypto.randomUUID()}`,
+            fileId,
+            uploadSignedUrl,
             isUploading: false,
          };
-      });
+      } catch (error) {
+         setErrorMessage(error.response?.data?.error || error.message);
+         e.target.value = "";
+         return;
+      }
 
-      // Put them at the top of the existing list
-      setFilesList((prev) => [...newItems, ...prev]);
+      // Put it at the top of the existing list
+      setFilesList((prev) => [newItem, ...prev]);
 
-      // Initialize progress=0 for each
-      newItems.forEach((item) => {
-         setProgressMap((prev) => ({ ...prev, [item.id]: 0 }));
-      });
+      // Initialize its upload progress
+      setProgressMap((prev) => ({ ...prev, [newItem.id]: 0 }));
 
-      // Add them to the uploadQueue
-      setUploadQueue((prev) => [...prev, ...newItems]);
+      // Add it to the upload queue
+      setUploadQueue((prev) => [...prev, newItem]);
 
       // Clear file input so the same file can be chosen again if needed
       e.target.value = "";
@@ -194,14 +204,56 @@ function DirectoryView() {
       if (!isUploading) {
          setIsUploading(true);
          // begin the queue process
-         processUploadQueue([...uploadQueue, ...newItems.reverse()]);
+         processUploadQueue([...uploadQueue, newItem]);
       }
+   }
+
+   /**
+    * Upload one file directly to S3 using the presigned PUT URL returned by
+    * /file/upload/initiate. XMLHttpRequest is used so upload progress and
+    * cancellation continue to work.
+    */
+   function startUpload(item) {
+      return new Promise((resolve, reject) => {
+         const xhr = new XMLHttpRequest();
+         xhr.open("PUT", item.uploadSignedUrl, true);
+
+         if (item.file.type) {
+            xhr.setRequestHeader("Content-Type", item.file.type);
+         }
+
+         xhr.upload.addEventListener("progress", (evt) => {
+            if (evt.lengthComputable) {
+               const progress = (evt.loaded / evt.total) * 100;
+               setProgressMap((prev) => ({ ...prev, [item.id]: progress }));
+            }
+         });
+
+         xhr.addEventListener("load", () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+               resolve();
+               return;
+            }
+            reject(new Error(`Upload failed with status ${xhr.status}`));
+         });
+
+         xhr.addEventListener("error", () => {
+            reject(new Error("Upload failed due to a network error"));
+         });
+
+         xhr.addEventListener("abort", () => {
+            reject(new Error("Upload cancelled"));
+         });
+
+         setUploadXhrMap((prev) => ({ ...prev, [item.id]: xhr }));
+         xhr.send(item.file);
+      });
    }
 
    /**
     * Upload items in queue one by one
     */
-   function processUploadQueue(queue) {
+   async function processUploadQueue(queue) {
       if (queue.length === 0) {
          // No more items to upload
          setIsUploading(false);
@@ -236,39 +288,16 @@ function DirectoryView() {
          ),
       );
 
-      // Start upload
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", `${BASE_URL}/file/${dirId || ""}`, true);
-      xhr.withCredentials = true;
-      xhr.setRequestHeader("filename", currentItem.name);
-      xhr.setRequestHeader("filesize", currentItem.size);
-
-      xhr.upload.addEventListener("progress", (evt) => {
-         if (evt.lengthComputable) {
-            const progress = (evt.loaded / evt.total) * 100;
-            setProgressMap((prev) => ({ ...prev, [currentItem.id]: progress }));
-         }
-      });
-
-      xhr.addEventListener("load", () => {
-         if (xhr.status < 200 || xhr.status >= 300) {
-            setErrorMessage(`Upload failed with status ${xhr.status}`);
-         }
+      try {
+         await startUpload(currentItem);
+      } catch (error) {
+         setErrorMessage(error.message);
+      } finally {
          removeUploadItem();
+      }
 
-         // Move on to the next item
-         processUploadQueue(restQueue);
-      });
-
-      xhr.addEventListener("error", () => {
-         setErrorMessage("Upload failed due to a network error");
-         removeUploadItem();
-         processUploadQueue(restQueue);
-      });
-
-      // If user cancels, remove from the queue
-      setUploadXhrMap((prev) => ({ ...prev, [currentItem.id]: xhr }));
-      xhr.send(currentItem.file);
+      // Move on to the next item.
+      await processUploadQueue(restQueue);
    }
 
    /**

@@ -11,10 +11,14 @@ import {
    getFile,
    renameFile,
    uploadFile,
+   uploadInitiate,
 } from "../controllers/fileControllers.js";
 
 export const router = express.Router();
+
+
 // File Post Route
+router.post("/upload/initiate", uploadInitiate)
 router.post("/{:parentDirId}", uploadFile);
 
 //File Get Route

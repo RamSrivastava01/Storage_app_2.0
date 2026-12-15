@@ -13,6 +13,19 @@ import {
    FaUsers,
 } from "react-icons/fa";
 
+function formatStorageSize(bytes) {
+   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+
+   const units = ["B", "KB", "MB", "GB", "TB"];
+   const unitIndex = Math.min(
+      Math.floor(Math.log(bytes) / Math.log(1024)),
+      units.length - 1,
+   );
+   const value = bytes / 1024 ** unitIndex;
+
+   return `${value >= 10 || unitIndex === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`;
+}
+
 function DirectoryHeader({
    directoryName,
    onCreateFolderClick,
@@ -32,6 +45,10 @@ function DirectoryHeader({
    const [userName, setUserName] = useState("Guest User");
    const [userEmail, setUserEmail] = useState("guest@example.com");
    const [picture, setPicture] = useState("");
+   const [storageUsage, setStorageUsage] = useState({
+      usedBytes: 0,
+      totalBytes: 0,
+   });
 
    const userMenuRef = useRef(null);
    const navigate = useNavigate();
@@ -51,6 +68,24 @@ function DirectoryHeader({
                setUserName(data.name);
                setUserEmail(data.email);
                setPicture(data.picture);
+               // `size` is the total quota and `usedSize` is the used quota.
+               // The two alternatives keep the UI compatible with the current
+               // response names while the backend is being updated.
+               const totalBytes = Number(
+                  data.size ?? data.maxStorageInBytes ?? 0,
+               );
+               const usedBytes = Number(
+                  data.usedSize ?? data.userStorageInBytes ?? 0,
+               );
+               setStorageUsage({
+                  totalBytes:
+                     Number.isFinite(totalBytes) && totalBytes > 0
+                        ? totalBytes
+                        : 0,
+                  usedBytes: Number.isFinite(usedBytes)
+                     ? Math.max(usedBytes, 0)
+                     : 0,
+               });
                setLoggedIn(true);
             } else if (response.status === 401) {
                // User not logged in
@@ -140,6 +175,14 @@ function DirectoryHeader({
       };
    }, []);
 
+   const usedPercentage =
+      storageUsage.totalBytes > 0
+         ? Math.min(
+              (storageUsage.usedBytes / storageUsage.totalBytes) * 100,
+              100,
+           )
+         : 0;
+
    return (
       <header className="directory-header">
          <div className="brand-block">
@@ -204,7 +247,6 @@ function DirectoryHeader({
                id="file-upload"
                type="file"
                style={{ display: "none" }}
-               multiple
                onChange={handleFileSelect}
             />
 
@@ -232,6 +274,60 @@ function DirectoryHeader({
                               <span className="user-name">{userName}</span>
                               <span className="user-email">{userEmail}</span>
                            </div>
+                           <div className="user-menu-divider" />
+                           <section
+                              className="storage-usage-card"
+                              aria-label="Storage usage"
+                           >
+                              <div className="storage-usage-heading">
+                                 <div>
+                                    <span className="storage-kicker">
+                                       Storage usage
+                                    </span>
+                                    <strong>
+                                       {formatStorageSize(
+                                          storageUsage.usedBytes,
+                                       )}{" "}
+                                       used of{" "}
+                                       {formatStorageSize(
+                                          storageUsage.totalBytes,
+                                       )}
+                                    </strong>
+                                 </div>
+                                 <span className="storage-percentage">
+                                    {usedPercentage.toFixed(
+                                       usedPercentage >= 10 ? 0 : 1,
+                                    )}
+                                    %
+                                 </span>
+                              </div>
+                              <div
+                                 className="storage-progress-track"
+                                 role="progressbar"
+                                 aria-valuemin="0"
+                                 aria-valuemax={storageUsage.totalBytes}
+                                 aria-valuenow={Math.min(
+                                    storageUsage.usedBytes,
+                                    storageUsage.totalBytes,
+                                 )}
+                                 aria-label={`${formatStorageSize(storageUsage.usedBytes)} of ${formatStorageSize(storageUsage.totalBytes)} used`}
+                              >
+                                 <div
+                                    className="storage-progress-value"
+                                    style={{ width: `${usedPercentage}%` }}
+                                 />
+                              </div>
+                              <p>
+                                 {formatStorageSize(
+                                    Math.max(
+                                       storageUsage.totalBytes -
+                                          storageUsage.usedBytes,
+                                       0,
+                                    ),
+                                 )}{" "}
+                                 remaining
+                              </p>
+                           </section>
                            <div className="user-menu-divider" />
                            <div
                               className="user-menu-item login-btn"

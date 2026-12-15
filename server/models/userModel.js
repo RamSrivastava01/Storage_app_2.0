@@ -8,6 +8,11 @@ const userSchema = new Schema(
          required: true,
          minLength: [3, "Name should have at least 3 characters"],
       },
+      maxStorageInBytes : {
+         type: Number, 
+         required : true,
+         default : 1024 **3 
+      },
       email: {
          type: String,
          required: true,

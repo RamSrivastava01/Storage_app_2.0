@@ -19,6 +19,9 @@ try {
                   bsonType: "string",
                   minLength: 2,
                },
+               maxStorageInBytes : {
+                  bsonType : "int"
+               },
                password: {
                   bsonType: "string",
                   minLength: 4,
@@ -92,6 +95,10 @@ try {
                size : {
                   bsonType : "int",
                   description : "Size of the file must be defined"
+               },
+                isUploading : {
+                  bsonType : "bool",
+                  description : "Here it is a boolean value while uploading"
                },
                _id: {
                   bsonType: "objectId",

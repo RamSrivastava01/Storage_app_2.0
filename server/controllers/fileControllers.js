@@ -5,6 +5,10 @@ import path from "path";
 
 import Directory from "../models/directoryModel.js";
 import File from "../models/fileModel.js";
+import User from "../models/userModel.js";
+import { createUploadSignedUrl } from "../config/S3.js";
+import { hkdf } from "crypto";
+
 
 export async function updateDirectorySize(parentDirId, deltaSize){
    let parentId = parentDirId;
@@ -29,10 +33,22 @@ export const uploadFile = async (req, res) => {
          .status(401)
          .json({ message: "No parent folder found in the database" });
    }
-
+   
    const filename = req.headers.filename || "untitled";
    const fileSize = +req.headers.filesize 
+  
+   const user = await User.findById(req.user._id)
+   const rootDir = await Directory.findById(req.user.rootDirId)
+  
+   const remainingSpace = user.maxStorageInBytes - rootDir.size 
+  
+   console.log({remainingSpace}) 
    
+   if(fileSize >remainingSpace){
+      console.log("File is too large")
+      return res.destroy();
+   }
+  
    if (fileSize > 50 * 1024 * 1024){
       res.header("Connection", "Close")
       return res.end()
@@ -41,7 +57,7 @@ export const uploadFile = async (req, res) => {
 
    const extension = path.extname(filename);
 
-   console.log("file insertion started");
+   
    const insertedFile = await File.create({
       extension,
       name: filename,
@@ -49,9 +65,9 @@ export const uploadFile = async (req, res) => {
       parentDirId: parentDirData._id,
       userId: req.user._id,
    });
-   console.log({insertedFile});
+   
 
-   console.log("file insertion complete");
+   
    const fileId = insertedFile._id;
    const fullFileName = `${fileId}${extension}`;
    const filePath = `./storage/${fullFileName}`
@@ -61,6 +77,7 @@ export const uploadFile = async (req, res) => {
 
    let totalFileSize = 0;
    let aborted = false;
+   let fileUploadComplete = false;
    req.on("data", async(chunk)=>{
       if(aborted)return;
       totalFileSize += chunk.length
@@ -90,7 +107,7 @@ export const uploadFile = async (req, res) => {
          //    await directory.save();
          //    parentId = directory.parentDirId;
          // }
-
+         fileUploadComplete = true
          await updateDirectorySize(parentDirId, fileSize )
          return res.status(201).json({ message: "File Uploaded", file : insertedFile });
       } catch (error) {
@@ -101,6 +118,17 @@ export const uploadFile = async (req, res) => {
          });
       }
    });
+
+   req.on("close",async ()=>{
+      if(!fileUploadComplete){
+         try{
+            await insertedFile.deleteOne();
+            await rm(filePath)
+         }catch(err){
+            console.error("Error cleaning up aborted file")
+         }
+      }
+   })
 
    req.on("error", async () => {
       await File.deleteOne({ _id: insertedFile._id });
@@ -173,18 +201,11 @@ export const deleteFile = async (req, res) => {
       return res.status(404).json({ message: "File not available to delete" });
    }
    try {
-      await rm(`./storage/${id}${fileData.extension}`);
       await fileData.deleteOne();
+      await updateDirectorySize(parentId, -fileData.size )
+      await rm(`./storage/${id}${fileData.extension}`);
        let parentId = fileData.parentDirId;
-
-         //Decrease the size of each parent folder
-         // while(parentId){
-         //    const directory = await Directory.findById(parentId)
-         //    directory.size += -fileData.size;
-         //    await directory.save();
-         //    parentId = directory.parentDirId;
-         // }
-         await updateDirectorySize(parentId, -fileData.size )
+     
 
       return res.json({ message: "File Deleted Successfully" });
    } catch (err) {
@@ -195,3 +216,64 @@ export const deleteFile = async (req, res) => {
       });
    }
 };
+
+export const uploadInitiate = async (req, res, next)=>{
+   console.log(req.body)
+    const parentDirId = req.body.parentDirId || req.user.rootDirId;
+   
+   
+  
+  
+   try {
+      const parentDirData = await Directory.findOne({
+      _id: parentDirId,
+   });
+
+   if (!parentDirData) {
+      return res
+         .status(401)
+         .json({ message: "No parent folder found in the database" });
+   }
+    
+      const filename = req.body.name || "untitled";
+      const fileSize = +req.body.size 
+  
+      const user = await User.findById(req.user._id)
+      const rootDir = await Directory.findById(req.user.rootDirId)
+     
+      const remainingSpace = user.maxStorageInBytes - rootDir.size 
+     
+      console.log({remainingSpace}) 
+      
+      if(fileSize >remainingSpace){
+         console.log("File is too large")
+         return res.status(507).json({error : "Insufficient storage"})
+      }
+     
+      // if (fileSize > 50 * 1024 * 1024){
+      //    res.header("Connection", "Close")
+      //    return res.end()
+      // }
+   
+   
+      const extension = path.extname(filename);
+   
+      
+      const insertedFile = await File.create({
+         extension,
+         name: filename,
+         size : fileSize,
+         parentDirId: parentDirData._id,
+         userId: req.user._id,
+         isUploading : true
+      });
+      
+   
+      const uploadSignedUrl = await createUploadSignedUrl({key : `${insertedFile.id}${extension}`, contentType : req.body.contentType})
+      console.log(uploadSignedUrl)
+      return res.json({uploadSignedUrl, fileId : insertedFile.id})
+   } catch (error) {
+      console.error(error)
+      next(error)
+   }
+}

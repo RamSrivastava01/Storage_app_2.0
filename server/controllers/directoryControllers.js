@@ -1,8 +1,9 @@
 import { ObjectId } from "mongodb";
-import { rm, stat } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import Directory from "../models/directoryModel.js";
 import File from "../models/fileModel.js";
 import { updateDirectorySize } from "./fileControllers.js";
+
 export const getDirectorById = async (req, res) => {
    const user = req.user;
    const id = String(req.params.id || user.rootDirId);
@@ -20,14 +21,13 @@ export const getDirectorById = async (req, res) => {
    }
 
    const files = await File.find({ parentDirId: directoryData._id }).lean();
-   const filesWithSize = await Promise.all(
-      files.map(async (file) => {
-         const { size } = await stat(
-            `./storage/${file._id.toString()}${file.extension}`,
-         );
-         return { ...file, id: file._id, size };
-      }),
-   );
+   // Files initiated for direct S3 upload are not present in ./storage.
+   // Their size is saved when the File record is created, so do not stat a
+   // local path here.
+   const filesWithSize = files.map((file) => ({
+      ...file,
+      id: file._id,
+   }));
 
    const directories = await Directory.find({
       parentDirId: { $in: [id, directoryObjectId] },
