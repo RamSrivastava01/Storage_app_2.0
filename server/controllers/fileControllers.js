@@ -6,7 +6,7 @@ import path from "path";
 import Directory from "../models/directoryModel.js";
 import File from "../models/fileModel.js";
 import User from "../models/userModel.js";
-import { createUploadSignedUrl } from "../config/S3.js";
+import { createGetSignedUrl, createUploadSignedUrl } from "../config/S3.js";
 import { hkdf } from "crypto";
 
 
@@ -151,17 +151,31 @@ export const getFile = async (req, res) => {
    }
 
    const filePath = `${process.cwd()}/storage/${id}${fileData.extension}`;
+   
+   
 
    if (req.query.action === "download") {
       // res.set("Content-Disposition", `attachment; filename=${fileData.name}`);
-      return res.download(filePath, fileData.name);
+      const fileUrl = await createGetSignedUrl(
+         {
+            key : `${id}${fileData.extension}`, download : true, filename : fileData.name
+         });   
+         return res.redirect(fileUrl)
+      // return res.download(filePath, fileData.name);
    }
-   res.sendFile(filePath, (err) => {
-      // console.log(err);
-      if (!res.headersSent && err) {
-         return res.status(404).json({ error: "File not found!" });
-      }
-   });
+   //AWS code
+    const fileUrl = await createGetSignedUrl({key : `${id}${fileData.extension}`,  filename : fileData.name });
+   return res.redirect(fileUrl)
+      
+
+
+   // Normal code
+   // res.sendFile(filePath, (err) => {
+   //    // console.log(err);
+   //    if (!res.headersSent && err) {
+   //       return res.status(404).json({ error: "File not found!" });
+   //    }
+   // });
 };
 
 export const renameFile = async (req, res) => {
