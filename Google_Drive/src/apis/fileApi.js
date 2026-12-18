@@ -7,3 +7,9 @@ export const uploadInitiate = async(fileData)=>{
    return data
 
 }  
+
+export async function uploadComplete(fileId){
+   const {data} = await axiosWithCreds.post("/file/upload/complete", {fileId})
+   return data;
+
+}

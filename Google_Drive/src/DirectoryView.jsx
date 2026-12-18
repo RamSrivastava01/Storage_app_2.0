@@ -6,7 +6,7 @@ import FileDetailsModal from "./components/FileDetailsModal";
 import RenameModal from "./components/RenameModal";
 import DirectoryList from "./components/DirectoryList";
 import "./DirectoryView.css";
-import { uploadInitiate } from "./apis/fileApi.js";
+import { uploadComplete, uploadInitiate } from "./apis/fileApi.js";
 
 function DirectoryView() {
    const BASE_URL = `${window.location.protocol}//${window.location.hostname}:4000`;
@@ -80,7 +80,7 @@ function DirectoryView() {
 
          await handleFetchErrors(response);
          const data = await response.json();
-         console.log(data);
+         // console.log(data);
 
          // Set directory name
          setDirectoryName(dirId ? data.name : "My Drive");
@@ -245,6 +245,12 @@ function DirectoryView() {
             reject(new Error("Upload cancelled"));
          });
 
+         xhr.onload = async () => {
+            if (xhr.status == 200) {
+               const fileUploadResponse = await uploadComplete(item.fileId);
+               console.log(fileUploadResponse);
+            }
+         };
          setUploadXhrMap((prev) => ({ ...prev, [item.id]: xhr }));
          xhr.send(item.file);
       });

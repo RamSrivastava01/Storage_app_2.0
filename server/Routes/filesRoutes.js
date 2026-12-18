@@ -10,6 +10,7 @@ import {
    deleteFile,
    getFile,
    renameFile,
+   uploadComplete,
    uploadFile,
    uploadInitiate,
 } from "../controllers/fileControllers.js";
@@ -18,9 +19,9 @@ export const router = express.Router();
 
 
 // File Post Route
-router.post("/upload/initiate", uploadInitiate)
 router.post("/{:parentDirId}", uploadFile);
-
+router.post("/upload/initiate", uploadInitiate)
+router.post("/upload/complete", uploadComplete )
 //File Get Route
 
 router.param("id", validateIdMiddleware);

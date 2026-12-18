@@ -65,7 +65,7 @@ try {
                   minLength: 2,
                },
                 size: {
-                  bsonType: "int",
+                  bsonType: "number",
                },
                parentDirId: {
                   bsonType: ["objectId", "null"],

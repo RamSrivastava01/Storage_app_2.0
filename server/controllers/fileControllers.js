@@ -6,7 +6,7 @@ import path from "path";
 import Directory from "../models/directoryModel.js";
 import File from "../models/fileModel.js";
 import User from "../models/userModel.js";
-import { createGetSignedUrl, createUploadSignedUrl } from "../config/S3.js";
+import { createGetSignedUrl, createUploadSignedUrl, getS3FileMetadata } from "../config/S3.js";
 import { hkdf } from "crypto";
 
 
@@ -42,7 +42,8 @@ export const uploadFile = async (req, res) => {
   
    const remainingSpace = user.maxStorageInBytes - rootDir.size 
   
-   console.log({remainingSpace}) 
+   
+
    
    if(fileSize >remainingSpace){
       console.log("File is too large")
@@ -232,7 +233,7 @@ export const deleteFile = async (req, res) => {
 };
 
 export const uploadInitiate = async (req, res, next)=>{
-   console.log(req.body)
+   
     const parentDirId = req.body.parentDirId || req.user.rootDirId;
    
    
@@ -257,7 +258,7 @@ export const uploadInitiate = async (req, res, next)=>{
      
       const remainingSpace = user.maxStorageInBytes - rootDir.size 
      
-      console.log({remainingSpace}) 
+      
       
       if(fileSize >remainingSpace){
          console.log("File is too large")
@@ -284,10 +285,39 @@ export const uploadInitiate = async (req, res, next)=>{
       
    
       const uploadSignedUrl = await createUploadSignedUrl({key : `${insertedFile.id}${extension}`, contentType : req.body.contentType})
-      console.log(uploadSignedUrl)
+      
       return res.json({uploadSignedUrl, fileId : insertedFile.id})
    } catch (error) {
       console.error(error)
       next(error)
    }
+}
+
+export async function uploadComplete(req,res, next){
+   const {fileId} = req.body
+
+   const file = await File.findById(fileId)
+   if(!file){
+      return res.status(404).json({error : "File not found in the Records"})
+   }
+
+   try {
+      const fileMetadata = await getS3FileMetadata({key : `${file.id}${file.extension}`})
+      if(fileMetadata.ContentLength !== file.size){
+         await file.deleteOne();
+         return res.status(400).json({error : "The file that you uploaded, does not match"})
+      }
+    file.isUploading = false;
+    await file.save();
+   await updateDirectorySize(file.parentDirId, file.size)
+   return res.status(200).json({message : "File uploaded successfully"})
+   } catch (error) {
+      console.log(error)
+      return res
+               .status(404)
+               .json({error : "File could not be uploaded properly"})
+   }
+   console.log(fileMetadata)
+
+   return res.json({message : "Hit upload complete url"})
 }

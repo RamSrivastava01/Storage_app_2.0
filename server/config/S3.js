@@ -1,4 +1,4 @@
-import {GetObjectCommand, PutObjectCommand, S3Client} from '@aws-sdk/client-s3'
+import {GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client} from '@aws-sdk/client-s3'
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner'
 
 export const s3Client = new S3Client({
@@ -35,4 +35,14 @@ export async function createGetSignedUrl({key, download = false, filename}){
    })
 
    return url
+}
+
+export async function getS3FileMetadata({key}){
+   const command = new HeadObjectCommand({
+      Bucket : `zencloud-storage-app`,
+      Key : key
+   })
+
+   const response = await s3Client.send(command)
+   return response
 }
