@@ -3,6 +3,7 @@ import { rm } from "node:fs/promises";
 import Directory from "../models/directoryModel.js";
 import File from "../models/fileModel.js";
 import { updateDirectorySize } from "./fileControllers.js";
+import { deleteS3Files } from "../config/S3.js";
 
 export const getDirectorById = async (req, res) => {
    const user = req.user;
@@ -109,6 +110,8 @@ export const deleteDirectory = async (req, res, next) => {
       }
 
       async function getDirectoryContents(id) {
+         
+
          let files = await File.find({ parentDirId: id })
             .select("extension")
             .lean();
@@ -129,9 +132,16 @@ export const deleteDirectory = async (req, res, next) => {
 
       const { files, directories } = await getDirectoryContents(id);
 
-      for (const { _id, extension } of files) {
-         await rm(`./storage/${_id.toString()}${extension}`);
-      }
+      //Deleting files(Objects) from s3
+      const keysArray = files.map(({_id, extension})=>({Key: `${_id}${extension}`}))
+      console.log({keysArray})
+      const deletedFilesResponse = await deleteS3Files(keysArray)
+      console.log({deletedFilesResponse})
+
+      //we do need to delete files from db now, delete it from s3
+      // for (const { _id, extension } of files) {
+      //    await rm(`./storage/${_id.toString()}${extension}`);
+      // }
 
       await File.deleteMany({
          _id: { $in: files.map(({ _id }) => _id) },
@@ -141,8 +151,9 @@ export const deleteDirectory = async (req, res, next) => {
          _id: { $in: [...directories.map(({ _id }) => _id), id] },
       });
       await updateDirectorySize(directoryData.parentDirId, -directoryData.size )
+      return res.json({ message: "Files deleted successfully" });
    } catch (err) {
       next(err);
    }
-   return res.json({ message: "Files deleted successfully" });
+  
 };

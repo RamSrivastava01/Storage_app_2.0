@@ -1,4 +1,4 @@
-import {GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client} from '@aws-sdk/client-s3'
+import {DeleteObjectCommand, DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client} from '@aws-sdk/client-s3'
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner'
 
 export const s3Client = new S3Client({
@@ -45,4 +45,24 @@ export async function getS3FileMetadata({key}){
 
    const response = await s3Client.send(command)
    return response
+}
+
+export async function deleteS3File({key}){
+     const command = new DeleteObjectCommand({
+      Bucket: "zencloud-storage-app",
+      Key: key,
+      
+   })
+  return await s3Client.send(command)
+}
+
+export async function deleteS3Files(keys){
+   const command = new DeleteObjectsCommand({
+      Bucket : "zencloud-storage-app",
+      Delete : {
+         Objects : keys,
+         Quiet : false
+      }
+   })
+   return await s3Client.send(command)
 }

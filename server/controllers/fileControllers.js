@@ -6,7 +6,7 @@ import path from "path";
 import Directory from "../models/directoryModel.js";
 import File from "../models/fileModel.js";
 import User from "../models/userModel.js";
-import { createGetSignedUrl, createUploadSignedUrl, getS3FileMetadata } from "../config/S3.js";
+import { createGetSignedUrl, createUploadSignedUrl, deleteS3File, getS3FileMetadata } from "../config/S3.js";
 import { hkdf } from "crypto";
 
 
@@ -217,8 +217,14 @@ export const deleteFile = async (req, res) => {
    }
    try {
       await fileData.deleteOne();
-      await updateDirectorySize(parentId, -fileData.size )
-      await rm(`./storage/${id}${fileData.extension}`);
+      await updateDirectorySize(fileData.parentDirId, -fileData.size )
+      
+      //Now delete s3 Object not from the storage folder in the local machine
+
+      await deleteS3File({key : `${fileData.id}${fileData.extension}`})
+      
+
+      //await rm(`./storage/${id}${fileData.extension}`);
        let parentId = fileData.parentDirId;
      
 
